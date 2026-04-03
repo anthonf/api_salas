@@ -1,16 +1,14 @@
-import os
+import base64
 import json
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
-load_dotenv()
+import httpx
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+OLLAMA_URL = "http://localhost:11434/api/generate"
+
 
 def analisar_planta(caminho_imagem: str) -> dict:
     with open(caminho_imagem, "rb") as f:
-        image_bytes = f.read()
+        image_b64 = base64.b64encode(f.read()).decode("utf-8")
 
     prompt = """
     Analise essa planta baixa de uma sala empresarial e extraia TODOS os itens visíveis.
@@ -29,18 +27,20 @@ def analisar_planta(caminho_imagem: str) -> dict:
     }
     """
 
-    response = client.models.generate_content(
-        model="gemini-1.5-flash-latest",
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
-            prompt
-        ]
+    response = httpx.post(
+        OLLAMA_URL,
+        json={
+            "model": "llava",
+            "prompt": prompt,
+            "images": [image_b64],
+            "stream": False,
+        },
+        timeout=120.0,
     )
 
-    text = response.text.strip()
+    text = response.json()["response"].strip()
     if text.startswith("```"):
         text = text.split("```")[1]
         if text.startswith("json"):
             text = text[4:]
-
     return json.loads(text.strip())
